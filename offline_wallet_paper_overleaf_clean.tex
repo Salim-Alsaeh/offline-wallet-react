@@ -84,7 +84,7 @@ We validate three claims that reflect the project goals:
   \item \textbf{C3 Convergence:} backlog drains and the system converges after reconnection.
 \end{itemize}
 
-The contribution is twofold: (i) a concrete object model and reconciliation protocol that is simple enough to implement yet robust to partitions and duplicates, and (ii) evidence-based validation using experiments and observability metrics recorded in the internal system report \cite{InternalReport2025}. The remainder of this paper describes the research gap, system model, design, implementation, evaluation methodology, results, and limitations.
+The contribution is twofold: (i) a concrete object model and reconciliation protocol that is simple enough to implement yet robust to partitions and duplicates, and (ii) evidence-based validation using experiments and observability metrics recorded in the project repository \cite{OfflineWalletRepo}. The remainder of this paper describes the research gap, system model, design, implementation, evaluation methodology, results, and limitations.
 
 \section{Background \& Related Work}
 \subsection{Partitions and Consistency}
@@ -158,7 +158,7 @@ Reconciliation must:
 
 \section{Implementation}
 \subsection{Technology Stack}
-The implemented system (grounded in the internal system report \cite{InternalReport2025}) uses:
+The implemented system (grounded in the project repository \cite{OfflineWalletRepo}) uses:
 \begin{itemize}[leftmargin=*]
   \item Next.js (App Router) for Admin/Agent/Merchant dashboards (React UI).
   \item Next.js API routes (Node.js runtime) for issuance, synchronization, and metrics endpoints.
@@ -194,7 +194,7 @@ Key database entities (Prisma/PostgreSQL) include:
 \end{figure}
 
 \subsection{API Surface}
-Implemented routes include \cite{InternalReport2025}:
+Implemented routes include \cite{OfflineWalletRepo}:
 \begin{itemize}[leftmargin=*]
   \item \texttt{/api/auth/login}, \texttt{/api/auth/logout}, \texttt{/api/me}
   \item \texttt{/api/admin/allowances} (mint allowance and tokens)
@@ -205,7 +205,7 @@ Implemented routes include \cite{InternalReport2025}:
 \end{itemize}
 
 \subsection{Runbook}
-Local execution with Docker Compose \cite{InternalReport2025}:
+Local execution with Docker Compose \cite{OfflineWalletRepo}:
 \begin{lstlisting}
 docker compose up --build -d
 docker compose exec app npx prisma migrate dev --name init
@@ -223,7 +223,7 @@ The Sync API prevents double posting through the client idempotency key. The log
 
 \section{Evaluation Methodology}
 \subsection{Experiments}
-Three experiments were executed via project scripts that generate CSV summaries and charts \cite{InternalReport2025}:
+Three experiments were executed via project scripts that generate CSV summaries and charts \cite{OfflineWalletRepo}:
 \begin{enumerate}[leftmargin=*]
   \item \textbf{Scenario:} 18 batches with mixed outcomes (accepted/duplicate/invalid/overspend attempts).
   \item \textbf{Outage:} simulate offline accumulation, then reconnect and sync to drain backlog.
@@ -278,7 +278,7 @@ Observe \metric{reconciliation\_duration\_seconds}; return JSON results\;
 
 \section{Results}
 \subsection{Summary Numbers}
-The internal system report provides the following observed results \cite{InternalReport2025}:
+The project repository provides the following observed results \cite{OfflineWalletRepo}:
 \begin{itemize}[leftmargin=*]
   \item \textbf{Scenario summary:} Batches $=18$; Accepted $=188$; Duplicates $=78$; Rejected invalid $=184$; Overspend attempts $=148$; Duration average $=0.776$ s; Duration p95 $=1.579$ s.
   \item \textbf{Outage (last run):} Batch size $=20$; Backlog before $=20$; Backlog after $=0$; Accepted $=20$; Duration $=0.659$ s.
@@ -399,7 +399,7 @@ The system is containerized and can be deployed as:
 Additionally, using a managed PostgreSQL service can improve durability and operational simplicity. Cloud infrastructure supports deployment and scaling but does not replace protocol-level guarantees; correctness still depends on bounded tokens, deduplication, and transactional reconciliation.
 
 \section{Limitations \& Future Work}
-The internal system report identifies limitations \cite{InternalReport2025}:
+The project repository identifies limitations \cite{OfflineWalletRepo}:
 \begin{itemize}[leftmargin=*]
   \item \textbf{Backlog gauge semantics:} the current gauge is an approximation and is not a continuous end-to-end offline queue length.
   \item \textbf{Metrics reset on restart:} counters reset when the app container restarts, limiting long-horizon analysis.
@@ -454,10 +454,10 @@ The Prometheus Authors,
 ``Prometheus documentation: counters, gauges, histograms, and instrumentation,''
 Online documentation, accessed 2025.
 
-\bibitem{InternalReport2025}
+\bibitem{OfflineWalletRepo}
 S. Alsaeh,
-``Partition-Tolerant Wallet/Agent Payments: System Report (Repo Inventory, Architecture, Experiments, Observability), Generated 2025-12-28,''
-Internal Technical Report, University of Benghazi, 2025.
+``Offline Wallet React: Partition-Tolerant Wallet/Agent Payments (source code and experiments),''
+GitHub repository, \url{https://github.com/Salim-Alsaeh/offline-wallet-react}, accessed 2025.
 
 \end{thebibliography}
 
