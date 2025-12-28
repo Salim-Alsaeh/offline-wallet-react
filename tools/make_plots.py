@@ -189,6 +189,161 @@ def plot_grafana_dashboard() -> None:
     save_figure(fig, "grafana_dashboard")
 
 
+def plot_er_diagram() -> None:
+    fig, ax = plt.subplots(figsize=(11, 6))
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 1)
+    ax.axis("off")
+
+    bg_color = "#f8fafc"
+    header_color = "#0f172a"
+    border_color = "#cbd5f5"
+    body_color = "#ffffff"
+    text_color = "#0f172a"
+    muted = "#475569"
+
+    ax.add_patch(patches.Rectangle((0, 0), 1, 1, facecolor=bg_color, edgecolor="none"))
+
+    def draw_entity(x: float, y: float, w: float, h: float, title: str, fields: list[str]) -> None:
+        ax.add_patch(
+            patches.FancyBboxPatch(
+                (x, y),
+                w,
+                h,
+                boxstyle="round,pad=0.015,rounding_size=0.02",
+                linewidth=1.2,
+                edgecolor=border_color,
+                facecolor=body_color,
+            )
+        )
+        header_h = h * 0.18
+        ax.add_patch(
+            patches.Rectangle(
+                (x, y + h - header_h),
+                w,
+                header_h,
+                facecolor=header_color,
+                edgecolor=border_color,
+                linewidth=1.2,
+            )
+        )
+        ax.text(
+            x + 0.03 * w,
+            y + h - header_h / 2,
+            title,
+            ha="left",
+            va="center",
+            fontsize=10,
+            color="white",
+            weight="bold",
+        )
+        content_h = h - header_h - 0.04
+        line_h = content_h / max(len(fields), 1)
+        for idx, field in enumerate(fields):
+            ax.text(
+                x + 0.04 * w,
+                y + h - header_h - 0.02 - idx * line_h,
+                field,
+                ha="left",
+                va="top",
+                fontsize=8,
+                color=text_color,
+            )
+
+    def arrow(start: tuple[float, float], end: tuple[float, float], label: str, card: str) -> None:
+        ax.annotate(
+            "",
+            xy=end,
+            xytext=start,
+            arrowprops=dict(arrowstyle="-|>", color=muted, lw=1.2, shrinkA=6, shrinkB=6),
+        )
+        mid_x = (start[0] + end[0]) / 2
+        mid_y = (start[1] + end[1]) / 2
+        ax.text(mid_x, mid_y + 0.02, label, fontsize=8, color=muted, ha="center", va="bottom")
+        ax.text(mid_x, mid_y - 0.02, card, fontsize=8, color=muted, ha="center", va="top")
+
+    user_box = (0.06, 0.66, 0.36, 0.24)
+    allowance_box = (0.56, 0.66, 0.38, 0.24)
+    token_box = (0.56, 0.26, 0.38, 0.28)
+    event_box = (0.06, 0.16, 0.40, 0.36)
+
+    draw_entity(
+        *user_box,
+        "User",
+        [
+            "- id (PK)",
+            "- role (admin/agent/merchant)",
+        ],
+    )
+    draw_entity(
+        *allowance_box,
+        "OfflineAllowance",
+        [
+            "- totalAmount",
+            "- remainingAmount",
+            "- tokenSize",
+            "- status",
+            "- agent_id (FK)",
+        ],
+    )
+    draw_entity(
+        *token_box,
+        "OfflineToken",
+        [
+            "- token (UUID, PK)",
+            "- amount",
+            "- status",
+            "- spentAt",
+            "- allowance_id (FK)",
+            "- agent_id (FK)",
+        ],
+    )
+    draw_entity(
+        *event_box,
+        "PaymentEvent",
+        [
+            "- client_event_id (UUID, unique)",
+            "- token (FK)",
+            "- merchant_id (FK)",
+            "- amount",
+            "- occurred_at",
+            "- status",
+            "- reason",
+            "- rawPayload",
+        ],
+    )
+
+    arrow(
+        (user_box[0] + user_box[2], user_box[1] + user_box[3] / 2),
+        (allowance_box[0], allowance_box[1] + allowance_box[3] / 2),
+        "agent_id",
+        "1..*",
+    )
+    arrow(
+        (allowance_box[0] + allowance_box[2] / 2, allowance_box[1]),
+        (token_box[0] + token_box[2] / 2, token_box[1] + token_box[3]),
+        "allowance_id",
+        "1..*",
+    )
+    arrow(
+        (token_box[0], token_box[1] + token_box[3] / 2),
+        (event_box[0] + event_box[2], event_box[1] + event_box[3] / 2),
+        "token",
+        "0..1",
+    )
+    arrow(
+        (user_box[0] + user_box[2] / 2, user_box[1]),
+        (event_box[0] + event_box[2] / 2, event_box[1] + event_box[3]),
+        "merchant_id",
+        "1..*",
+    )
+
+    ax.text(0.06, 0.93, "Entity-Relationship Overview", fontsize=11, weight="bold", color=text_color)
+    ax.text(0.06, 0.90, "Key entities and relationships in offline reconciliation.", fontsize=9, color=muted)
+
+    save_figure(fig, "er_diagram")
+
+
 def main() -> None:
     scenario_path = find_csv("scenario.csv")
     outage_path = find_csv("outage.csv")
@@ -203,6 +358,7 @@ def main() -> None:
     plot_scenario_batch_size(scenario_df)
     plot_outage_backlog(outage_df)
     plot_replay_storm(replay_df)
+    plot_er_diagram()
     plot_grafana_dashboard()
 
 

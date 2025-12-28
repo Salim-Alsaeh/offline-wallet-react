@@ -62,7 +62,7 @@ Benghazi, Libya
 
 \vspace{0.5em}
 \begin{center}
-\textbf{Academic Project Paper (Proposal + Implementation + Experimental Results)}
+\textbf{Research Paper: Partition-Tolerant Offline Payments (Design, Implementation, Results)}
 \end{center}
 
 \begin{abstract}
@@ -156,6 +156,23 @@ Reconciliation must:
   \item Update metrics (counters, gauge, histograms).
 \end{itemize}
 
+\subsection{Protocol Walkthrough (Online--Offline--Online)}
+The protocol follows a simple, testable sequence that mirrors operational reality:
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Issuance:} an admin mints an offline allowance and the backend materializes it into fixed-denomination tokens for a specific agent.
+  \item \textbf{Offline spending:} the agent selects an available token, creates a receipt with \texttt{client\_event\_id}, \texttt{token}, \texttt{merchant\_id}, \texttt{amount}, and \texttt{occurred\_at}, and queues it locally.
+  \item \textbf{Sync:} once connectivity returns, the agent submits queued receipts in a batch to the Sync API.
+  \item \textbf{Reconciliation:} the backend validates each receipt, deduplicates by \texttt{client\_event\_id}, enforces token and allowance constraints, persists outcomes, and emits metrics.
+\end{enumerate}
+
+\subsection{Safety and Liveness Invariants}
+The design targets the following invariants:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Single-use tokens:} each token can contribute to at most one accepted event.
+  \item \textbf{Idempotent effects:} repeated submissions with the same \texttt{client\_event\_id} do not change accepted totals.
+  \item \textbf{Convergence:} when the network heals and the agent completes sync, queued events are reconciled and backlog drains.
+\end{itemize}
+
 \section{Implementation}
 \subsection{Technology Stack}
 The implemented system (grounded in the project repository \cite{OfflineWalletRepo}) uses:
@@ -185,10 +202,11 @@ Key database entities (Prisma/PostgreSQL) include:
   \item \texttt{OfflineToken} with \texttt{token} (UUID), \texttt{amount}, \texttt{status} (\texttt{available}/\texttt{spent}/\texttt{void}), references to agent and allowance.
   \item \texttt{PaymentEvent} with unique \texttt{clientEventId}, token and merchant references, \texttt{amount}, \texttt{occurredAt}, \texttt{status} (\texttt{accepted}/\texttt{rejected}/\texttt{duplicate}), optional \texttt{reason}, and \texttt{rawPayload} (JSONB).
 \end{itemize}
+Figure~\ref{fig:er} summarizes the relationships that make reconciliation deterministic: each allowance mints many tokens for a specific agent, and each payment event references exactly one token and one merchant.
 
 \begin{figure}[h]
 \centering
-\fbox{\parbox{0.92\linewidth}{\centering \vspace{0.7em}\textit{Figure placeholder: ER diagram (User, OfflineAllowance, OfflineToken, PaymentEvent) and key fields.}\vspace{0.7em}}}
+\includegraphics[width=0.95\linewidth]{er_diagram.pdf}
 \caption{Data model for bounded offline spending and reconciliation.}
 \label{fig:er}
 \end{figure}
@@ -229,6 +247,9 @@ Three experiments were executed via project scripts that generate CSV summaries 
   \item \textbf{Outage:} simulate offline accumulation, then reconnect and sync to drain backlog.
   \item \textbf{Replay storm:} resubmit identical events multiple times to test idempotency.
 \end{enumerate}
+
+\subsection{Methodology Details}
+Each experiment script synthesizes receipts with controlled duplicates and invalid variants, then records aggregate counts and durations in CSV files. The scenario workload is a batch-indexed time series, while the outage and replay tests use the final row as a summary of the last run. Durations measure end-to-end reconciliation time observed around the sync handler, providing a consistent latency signal across experiments.
 
 \subsection{Metrics}
 The evaluation uses the implemented metrics (Section~\ref{sec:obs}). Sync requests increment \metric{receipts\_submitted\_total} and observe \metric{sync\_batch\_size}. End-to-end reconciliation time is observed via \metric{reconciliation\_duration\_seconds}. Event outcomes update accepted, duplicate, and invalid counters. Overspend attempts are counted when rejection reasons correspond to insufficient allowance or token unavailability.
@@ -379,6 +400,14 @@ Convergence is validated by the outage experiment: backlog before sync equals 20
 \end{tabular}
 \end{table}
 \renewcommand{\arraystretch}{1.0}
+
+\subsection{Metric-to-Claim Mapping}
+The claims map directly to observable metrics:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{C1 Safety:} \metric{overspend\_attempts\_total} should increase without increasing accepted totals when overspend is attempted.
+  \item \textbf{C2 Correctness:} \metric{receipts\_rejected\_duplicates\_total} increases under replays while \metric{receipts\_accepted\_total} remains unchanged.
+  \item \textbf{C3 Convergence:} \metric{reconciliation\_backlog} drops to zero after sync completion under normal conditions.
+\end{itemize}
 
 \subsection{Dashboards}
 Grafana dashboards visualize submitted vs accepted totals, duplicate and invalid counters, backlog gauge, and latency percentiles derived from histograms. During replay storms, dashboards show duplicates increasing while accepted stays flat. During outage recovery, backlog drops to zero after synchronization. These dashboards provide evidence for claims C1--C3 and support operational debugging, including identifying spikes in invalid receipts and monitoring reconciliation latency under load.
