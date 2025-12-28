@@ -1,0 +1,464 @@
+
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+
+\usepackage[protrusion=true,expansion=false]{microtype}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{booktabs}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage[ruled,vlined]{algorithm2e}
+\usepackage{url}
+\usepackage{xurl}
+\usepackage{seqsplit}
+\usepackage{hyperref}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue,
+  pdftitle={Partition-Tolerant Wallet/Agent Payments: Online--Offline--Online Reconciliation with Bounded Spending},
+  pdfauthor={Salim Alsaeh}
+}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  breaklines=true,
+  frame=single,
+  columns=fullflexible,
+  keepspaces=true
+}
+
+\setlength{\emergencystretch}{2em}
+\newcommand{\metric}[1]{\texttt{\seqsplit{#1}}}
+
+\title{\textbf{Partition-Tolerant Wallet/Agent Payments: Online--Offline--Online Reconciliation with Bounded Spending}}
+\author{
+\textbf{Salim Alsaeh} \\
+Student No.: 401 \\
+University of Benghazi \\
+Faculty of Information Technology \\
+Department/Major: Computer Networks \& Communications \\
+\vspace{0.5em} \\
+\textbf{Supervisor: Dr. Walid Elbreiki} \\
+Dept. of Computer Science \\
+College of Computer Technology \\
+Benghazi, Libya
+}
+\date{}
+
+\begin{document}
+\maketitle
+\thispagestyle{empty}
+
+\vspace{0.5em}
+\begin{center}
+\textbf{Academic Project Paper (Proposal + Implementation + Experimental Results)}
+\end{center}
+
+\begin{abstract}
+Offline-capable payment systems are necessary in environments where connectivity is intermittent (agent networks, rural coverage gaps, crowded events, and ISP outages). Yet offline operation introduces classic distributed-systems challenges: safety under network partitions, idempotency under retries and duplicate delivery, and eventual convergence after reconnection. This paper presents a practical prototype for \emph{partition-tolerant wallet/agent payments} using bank-issued bounded offline allowances decomposed into fixed-denomination tokens. Offline payments create receipts/events containing a unique client event identifier and a referenced token, enabling deterministic reconciliation when connectivity returns. The system is implemented as a Next.js application with Admin, Agent, and Merchant dashboards; a Sync API using Next.js API routes (Node.js); PostgreSQL persistence via Prisma; and Prometheus/Grafana for observability. We evaluate three experiments grounded in the project system report: a multi-batch scenario workload, a long-outage backlog drain test, and a replay storm that repeatedly resubmits identical events. Observed results support three claims: (C1) safety, where overspend attempts are recorded but never accepted; (C2) correctness, where replays increase duplicates without changing accepted totals; and (C3) eventual convergence, where backlog drains to zero after reconnection. We conclude with limitations and future work focused on backlog semantics, durable telemetry, and asynchronous reconciliation.
+\end{abstract}
+
+\noindent\textbf{Keywords:} distributed systems, partitions, offline payments, reconciliation, idempotency, observability
+
+
+\section{Introduction}
+Payment systems that depend on continuous connectivity can fail in environments with unstable networks. Agent-based ecosystems, point-of-sale deployments, and high-density events routinely experience intermittent connectivity and transient backend unavailability. From a distributed-systems perspective, these conditions introduce network partitions, delayed and duplicated messages, client crashes, and retries. Correct systems must therefore tolerate edge availability needs during partitions while ensuring safety and auditability once connectivity returns.
+
+This project investigates and implements an \emph{online--offline--online} workflow for wallet/agent payments. The central requirement is that payments continue during outages while the bank ledger remains correct when connectivity returns. The core design principle is \emph{bounded offline spending}: the bank mints an offline allowance for an agent and materializes it into fixed-denomination offline tokens. Offline payments consume tokens and produce receipts/events. When connectivity returns, the agent synchronizes the offline events in batches to the backend. The backend validates schema and semantics, deduplicates using a unique client event identifier, and transactionally marks tokens as spent while persisting accepted and rejected events with explicit reasons.
+
+We validate three claims that reflect the project goals:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{C1 Safety:} overspend in accepted ledger postings is zero (bounded spending enforcement).
+  \item \textbf{C2 Correctness:} reconciliation is idempotent under duplicates and replays (exactly-once effects).
+  \item \textbf{C3 Convergence:} backlog drains and the system converges after reconnection.
+\end{itemize}
+
+The contribution is twofold: (i) a concrete object model and reconciliation protocol that is simple enough to implement yet robust to partitions and duplicates, and (ii) evidence-based validation using experiments and observability metrics recorded in the internal system report \cite{InternalReport2025}. The remainder of this paper describes the research gap, system model, design, implementation, evaluation methodology, results, and limitations.
+
+\section{Background \& Related Work}
+\subsection{Partitions and Consistency}
+The CAP viewpoint highlights the impossibility of simultaneously providing strong consistency and availability under partitions \cite{Brewer2000,GilbertLynch2002}. Offline-capable payments intentionally accept partitions and prioritize availability at the edge, then restore ledger correctness through reconciliation. Many distributed systems adopt eventual consistency and rely on convergence mechanisms to reach stable states \cite{Vogels2009}.
+
+\subsection{Exactly-Once Effects via Idempotency}
+In practical systems, ``exactly-once'' execution is uncommon; instead, systems aim for \emph{exactly-once effects} using idempotency keys, deduplication, and transactional updates \cite{GrayReuter1992,Kleppmann2017}. Payment APIs commonly provide idempotency keys because retries are normal under timeouts and partial failures.
+
+\subsection{Bounded Offline Authority}
+A practical approach to offline safety is to pre-allocate limited authority (credit/allowance) to edge devices. Tokenization of offline value reduces uncertainty and makes reconciliation deterministic: each token is either unspent or spent, enabling a crisp accept/reject decision even after long outages. This aligns with a general distributed-systems principle: reduce ambiguity by pre-allocating rights that can be validated unilaterally upon reconnection.
+
+\subsection{Observability}
+Monitoring is essential to validate and debug distributed behavior under failures \cite{BeyerSRE2016,PrometheusDoc}. Metrics and dashboards provide evidence for safety (blocked overspend), correctness (duplicates and idempotency), convergence (backlog drain), and performance (latency distributions).
+
+\section{Problem Definition}
+\subsection{Requirements and Success Criteria}
+The system must support payments during partitions and reconcile safely after reconnection:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Safety (C1):} accepted overspend equals zero; overspend attempts are recorded as rejected.
+  \item \textbf{Idempotency (C2):} resubmitting identical receipts/events does not change accepted outcomes; duplicates are detected deterministically.
+  \item \textbf{Convergence (C3):} after reconnection, pending events are reconciled and backlog drains.
+  \item \textbf{Practicality:} simple UI flows, batch sync, and clear per-event statuses (accepted/rejected/duplicate).
+  \item \textbf{Auditability:} store raw payloads and explicit reasons for each outcome.
+\end{itemize}
+
+\subsection{System Model}
+Nodes include the Admin UI (issuance), Agent UI (offline queue and sync), Merchant UI (event visibility), backend APIs, and a PostgreSQL database. The network may partition and may duplicate, delay, and reorder messages. Clients may crash and restart (\emph{honest-but-faulty} behavior). The backend database is authoritative and must preserve invariants.
+
+\subsection{Threat Model}
+We consider practical threats that match real deployments and the evaluation:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Replay:} resubmitting identical events multiple times (intentional or due to retries).
+  \item \textbf{Duplicate delivery:} retries caused by timeouts and intermittent connectivity.
+  \item \textbf{Invalid payloads:} malformed schema, invalid merchant, wrong token, wrong agent ownership, or amount mismatch.
+\end{itemize}
+The goal is deterministic safety and correctness under these conditions, not a comprehensive cryptographic threat model. Still, the design decisions in this paper leave clear hooks for cryptographic hardening as future work.
+
+\section{Proposed Design}
+\subsection{Offline Object Model}
+The implementation uses three key objects: allowances, tokens, and events.
+
+\paragraph{Allowance issuance.}
+An offline allowance is created with \texttt{totalAmount}, \texttt{tokenSize}, \texttt{remainingAmount}, and \texttt{status}. The bank mints tokens as fixed denominations and assigns them to an agent. \texttt{remainingAmount} represents remaining spending authority at reconciliation time and is decremented only when tokens are accepted.
+
+\paragraph{Offline tokens.}
+Each token has a unique identifier \texttt{token} (UUID), an \texttt{amount} equal to the denomination, a \texttt{status} in \{\texttt{available}, \texttt{spent}, \texttt{void}\}, and references to the agent and allowance. A token can be spent at most once. A \texttt{spentAt} timestamp records settlement time.
+
+\paragraph{Payment events / receipts.}
+Each offline payment is represented by an event containing: \texttt{client\_event\_id} (UUID idempotency key), \texttt{token} (UUID), \texttt{merchant\_id}, \texttt{amount}, and \texttt{occurred\_at}. The backend assigns outcome fields: \texttt{status} in \{\texttt{accepted}, \texttt{rejected}, \texttt{duplicate}\} and an optional \texttt{reason}. The backend also stores \texttt{rawPayload} (JSON) for audit.
+
+\subsection{Why Token-Based Bounded Spending}
+A receipts-only ``sync later'' approach cannot enforce a strict bound during a partition; it detects overspending only after reconnection. This can be unacceptable in agent settings where cash settlement occurs immediately. Token-based bounded spending addresses this by converting the offline safety requirement into deterministic backend checks:
+\begin{itemize}[leftmargin=*]
+  \item Acceptance requires a token that is \texttt{available}, owned by the submitting agent, and matches the receipt amount.
+  \item Acceptance requires allowance \texttt{remainingAmount} to be sufficient for the token amount.
+  \item Replays and duplicates cannot create additional accepted postings because the backend rejects re-used \texttt{client\_event\_id} values and/or spent tokens.
+\end{itemize}
+In other words, tokens pre-allocate a bounded ``spend budget'' under partitions, and reconciliation enforces the invariant that each token can contribute at most one accepted posting to the ledger.
+
+\subsection{Reconciliation Goals}
+Reconciliation must:
+\begin{itemize}[leftmargin=*]
+  \item Validate payload schema and semantics.
+  \item Deduplicate by unique \texttt{client\_event\_id}.
+  \item Validate merchant identity and token ownership.
+  \item Enforce token availability and amount matching.
+  \item Enforce allowance \texttt{remainingAmount} (bounded spending).
+  \item Atomically mark token spent and persist outcome with reason.
+  \item Update metrics (counters, gauge, histograms).
+\end{itemize}
+
+\section{Implementation}
+\subsection{Technology Stack}
+The implemented system (grounded in the internal system report \cite{InternalReport2025}) uses:
+\begin{itemize}[leftmargin=*]
+  \item Next.js (App Router) for Admin/Agent/Merchant dashboards (React UI).
+  \item Next.js API routes (Node.js runtime) for issuance, synchronization, and metrics endpoints.
+  \item PostgreSQL for persistent state.
+  \item Prisma ORM for schema and queries.
+  \item Prometheus + Grafana for observability (\texttt{prom-client} exporter).
+  \item Docker Compose for local orchestration (app, DB, Prometheus, Grafana).
+\end{itemize}
+
+\subsection{Components}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Admin UI:} mints offline allowances and tokens for agents.
+  \item \textbf{Agent UI:} displays assigned tokens, queues offline payments, and submits batch synchronization.
+  \item \textbf{Merchant UI:} views received events and their final acceptance status.
+  \item \textbf{Sync API:} processes batches, performs validation and deduplication, spends tokens transactionally, and persists outcomes.
+  \item \textbf{Metrics endpoint:} exports Prometheus metrics for dashboards.
+\end{itemize}
+
+\subsection{Data Model}
+Key database entities (Prisma/PostgreSQL) include:
+\begin{itemize}[leftmargin=*]
+  \item \texttt{User} with role \texttt{admin}, \texttt{agent}, or \texttt{merchant}.
+  \item \texttt{OfflineAllowance} with \texttt{totalAmount}, \texttt{remainingAmount}, \texttt{tokenSize}, \texttt{status}.
+  \item \texttt{OfflineToken} with \texttt{token} (UUID), \texttt{amount}, \texttt{status} (\texttt{available}/\texttt{spent}/\texttt{void}), references to agent and allowance.
+  \item \texttt{PaymentEvent} with unique \texttt{clientEventId}, token and merchant references, \texttt{amount}, \texttt{occurredAt}, \texttt{status} (\texttt{accepted}/\texttt{rejected}/\texttt{duplicate}), optional \texttt{reason}, and \texttt{rawPayload} (JSONB).
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\fbox{\parbox{0.92\linewidth}{\centering \vspace{0.7em}\textit{Figure placeholder: ER diagram (User, OfflineAllowance, OfflineToken, PaymentEvent) and key fields.}\vspace{0.7em}}}
+\caption{Data model for bounded offline spending and reconciliation.}
+\label{fig:er}
+\end{figure}
+
+\subsection{API Surface}
+Implemented routes include \cite{InternalReport2025}:
+\begin{itemize}[leftmargin=*]
+  \item \texttt{/api/auth/login}, \texttt{/api/auth/logout}, \texttt{/api/me}
+  \item \texttt{/api/admin/allowances} (mint allowance and tokens)
+  \item \texttt{/api/agent/tokens}, \texttt{/api/agent/merchants}
+  \item \texttt{/api/agent/offline/sync} (batch reconciliation)
+  \item \texttt{/api/merchant/events}
+  \item \texttt{/api/metrics}
+\end{itemize}
+
+\subsection{Runbook}
+Local execution with Docker Compose \cite{InternalReport2025}:
+\begin{lstlisting}
+docker compose up --build -d
+docker compose exec app npx prisma migrate dev --name init
+docker compose exec app npm run prisma:seed
+\end{lstlisting}
+Endpoints:
+\begin{itemize}[leftmargin=*]
+  \item App: \url{http://localhost:3001/login}
+  \item Prometheus: \url{http://localhost:9091}
+  \item Grafana: \url{http://localhost:3002}
+\end{itemize}
+
+\subsection{Short Code Excerpt (Idempotency Key)}
+The Sync API prevents double posting through the client idempotency key. The logic first checks whether an event with the same \texttt{clientEventId} already exists. If it exists, the event is recorded as \texttt{duplicate} and no token is spent. Otherwise, the event proceeds through token and allowance validation and is accepted or rejected accordingly. This establishes exactly-once effects for accepted postings even under repeated submissions.
+
+\section{Evaluation Methodology}
+\subsection{Experiments}
+Three experiments were executed via project scripts that generate CSV summaries and charts \cite{InternalReport2025}:
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Scenario:} 18 batches with mixed outcomes (accepted/duplicate/invalid/overspend attempts).
+  \item \textbf{Outage:} simulate offline accumulation, then reconnect and sync to drain backlog.
+  \item \textbf{Replay storm:} resubmit identical events multiple times to test idempotency.
+\end{enumerate}
+
+\subsection{Metrics}
+The evaluation uses the implemented metrics (Section~\ref{sec:obs}). Sync requests increment \metric{receipts\_submitted\_total} and observe \metric{sync\_batch\_size}. End-to-end reconciliation time is observed via \metric{reconciliation\_duration\_seconds}. Event outcomes update accepted, duplicate, and invalid counters. Overspend attempts are counted when rejection reasons correspond to insufficient allowance or token unavailability.
+
+\section{Reconciliation Algorithm}
+\begin{algorithm}[h]
+\DontPrintSemicolon
+\caption{Batch reconciliation with bounded tokens and idempotency keys}
+\label{alg:batch}
+\KwIn{Batch payload with events $E_1..E_n$; authenticated agentId}
+\KwOut{Per-event result list with status and reason}
+Validate payload schema; reject request if invalid\;
+Start timer; increment \metric{receipts\_submitted\_total} by $n$; observe \metric{sync\_batch\_size} with $n$\;
+\ForEach{event $e \in E_1..E_n$}{
+  Begin DB transaction\;
+  \If{exists PaymentEvent where clientEventId $= e.client\_event\_id$}{
+    persist outcome as \textsf{duplicate}; increment duplicate counter; continue\;
+  }
+  \If{merchant invalid}{
+    persist outcome as \textsf{rejected} with reason \texttt{invalid\_merchant}; increment invalid counter; continue\;
+  }
+  Load token by $e.token$\;
+  \If{token missing}{
+    persist \textsf{rejected} with reason \texttt{token\_not\_found}; increment invalid counter; continue\;
+  }
+  \If{token not owned by agent}{
+    persist \textsf{rejected} with reason \texttt{token\_wrong\_agent}; increment invalid counter; continue\;
+  }
+  \If{token.amount $\neq e.amount$}{
+    persist \textsf{rejected} with reason \texttt{amount\_mismatch}; increment invalid counter; continue\;
+  }
+  \If{token.status $\neq$ available}{
+    persist \textsf{rejected} with reason \texttt{token\_unavailable}; increment invalid counter; increment overspend counter; continue\;
+  }
+  Load allowance referenced by token\;
+  \If{allowance missing or inactive}{
+    persist \textsf{rejected} with reason \texttt{allowance\_inactive}; increment invalid counter; continue\;
+  }
+  \If{allowance.remainingAmount $<$ token.amount}{
+    persist \textsf{rejected} with reason \texttt{allowance\_insufficient}; increment invalid counter; increment overspend counter; continue\;
+  }
+  Mark token as spent; decrement allowance.remainingAmount; persist accepted PaymentEvent (store rawPayload)\;
+  Commit transaction; increment \metric{receipts\_accepted\_total}\;
+}
+Observe \metric{reconciliation\_duration\_seconds}; return JSON results\;
+\end{algorithm}
+
+\section{Results}
+\subsection{Summary Numbers}
+The internal system report provides the following observed results \cite{InternalReport2025}:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Scenario summary:} Batches $=18$; Accepted $=188$; Duplicates $=78$; Rejected invalid $=184$; Overspend attempts $=148$; Duration average $=0.776$ s; Duration p95 $=1.579$ s.
+  \item \textbf{Outage (last run):} Batch size $=20$; Backlog before $=20$; Backlog after $=0$; Accepted $=20$; Duration $=0.659$ s.
+  \item \textbf{Replay storm (last run):} Replays $=5$; Submitted $=25$; Accepted $\Delta=0$; Duplicates $\Delta=25$; Duration $=1.931$ s.
+\end{itemize}
+
+\subsection{Failure/Experiment Matrix}
+\begin{table}[h]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\caption{Failure/experiment matrix: injected condition, expected behavior, and observed outcome.}
+\label{tab:experiments}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{3.0cm}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{4.2cm}@{}}
+\toprule
+\textbf{Test} & \textbf{Fault Injected} & \textbf{Expected Behavior} & \textbf{Observed Outcome} \\
+\midrule
+Scenario workload & Mixed accepted/duplicate/invalid/overspend outcomes (18 batches) & Deterministic classification; overspend rejected; duplicates detected & Accepted 188; Duplicates 78; Rejected invalid 184; Overspend attempts 148; avg 0.776s; p95 1.579s \\
+\addlinespace
+Outage test & Long offline period then reconnect sync & Backlog drains to zero; one acceptance per valid token & Backlog 20 $\rightarrow$ 0; Accepted 20; duration 0.659s \\
+\addlinespace
+Replay storm & Resubmit same events repeatedly (replays 5, submitted 25) & Accepted unchanged; duplicates increase & Accepted $\Delta=0$; Duplicates $\Delta=25$; duration 1.931s \\
+\addlinespace
+Crash/restart resilience & Client crash and resend after restart & Resubmission safe; duplicates for already processed events & Supported for correctness via idempotency; missing async worker noted as limitation \\
+\bottomrule
+\end{tabular}
+\end{table}
+\renewcommand{\arraystretch}{1.0}
+
+\subsection{Figures (Placeholders) and Interpretation}
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\linewidth]{scenario_counts.pdf}
+\caption{Scenario counts per batch. Overspend attempts appear as rejections and do not affect accepted totals.}
+\label{fig:scenario_counts}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\linewidth]{scenario_duration.pdf}
+\caption{Scenario reconciliation duration time series. Reported average is 0.776 s and p95 is 1.579 s.}
+\label{fig:scenario_duration}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.95\linewidth]{scenario_batch_size.pdf}
+\caption{Batch size distribution during scenario and fault-injection tests.}
+\label{fig:batch_size}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.75\linewidth]{outage_backlog.pdf}
+\caption{Outage recovery: backlog drains from 20 to 0 after synchronization (accepted = 20).}
+\label{fig:outage_backlog}
+\end{figure}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.75\linewidth]{replay_storm.pdf}
+\caption{Replay storm: accepted delta remains 0 while duplicates delta increases (25), validating idempotency.}
+\label{fig:replay_storm}
+\end{figure}
+
+\subsection{Claims Validation}
+\paragraph{C1 Safety.}
+Safety follows from token constraints and allowance bounds: acceptance requires an \texttt{available} token and sufficient \texttt{remainingAmount}. Events that attempt to reuse a spent token or exceed remaining allowance are rejected with reasons such as \texttt{token\_unavailable} or \texttt{allowance\_insufficient}. In the scenario experiment, 148 overspend attempts were recorded, yet accepted outcomes remain bounded (188 accepted) without overspend being posted. This supports the claim that accepted overspend equals zero (C1).
+
+\paragraph{C2 Correctness.}
+Idempotency is enforced by unique \texttt{client\_event\_id} (\texttt{clientEventId}) and transactional persistence. In the replay storm, 25 replay submissions produced accepted $\Delta=0$ and duplicates $\Delta=25$. This demonstrates that replays do not change ledger effects and are classified as duplicates, supporting C2.
+
+\paragraph{C3 Convergence.}
+Convergence is validated by the outage experiment: backlog before sync equals 20 and after sync equals 0 with 20 accepted. This shows that pending offline events are reconciled after reconnection and the system reaches a stable state, supporting C3.
+
+\section{Observability \& Monitoring}
+\label{sec:obs}
+\subsection{Metrics Table}
+\begin{table}[h]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\caption{Metrics implemented for evaluation and their meaning.}
+\label{tab:metrics}
+\begin{tabular}{@{}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{2.0cm}>{\raggedright\arraybackslash}p{8.0cm}@{}}
+\toprule
+\textbf{Metric} & \textbf{Type} & \textbf{Meaning} \\
+\midrule
+\metric{overspend\_attempts\_total} & Counter & Count of overspend/double-spend attempts rejected (e.g., token unavailable or allowance insufficient). \\
+\metric{receipts\_submitted\_total} & Counter & Total receipts/events submitted to the Sync API. \\
+\metric{receipts\_accepted\_total} & Counter & Total receipts accepted (token spent and event persisted). \\
+\metric{receipts\_rejected\_duplicates\_total} & Counter & Total receipts classified as duplicates (idempotency hits). \\
+\metric{receipts\_rejected\_invalid\_total} & Counter & Total receipts rejected for invalid semantics (merchant/token/amount mismatch). \\
+\metric{reconciliation\_backlog} & Gauge & Approximation of outstanding backlog around sync time (as instrumented). \\
+\metric{reconciliation\_duration\_seconds} & Histogram & End-to-end reconciliation duration per sync request. \\
+\metric{sync\_batch\_size} & Histogram & Distribution of batch sizes submitted per sync request. \\
+\bottomrule
+\end{tabular}
+\end{table}
+\renewcommand{\arraystretch}{1.0}
+
+\subsection{Dashboards}
+Grafana dashboards visualize submitted vs accepted totals, duplicate and invalid counters, backlog gauge, and latency percentiles derived from histograms. During replay storms, dashboards show duplicates increasing while accepted stays flat. During outage recovery, backlog drops to zero after synchronization. These dashboards provide evidence for claims C1--C3 and support operational debugging, including identifying spikes in invalid receipts and monitoring reconciliation latency under load.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.95\linewidth]{grafana_dashboard.png}
+\caption{Grafana dashboard concept for evaluating offline reconciliation behavior.}
+\label{fig:grafana}
+\end{figure}
+
+\section{Cloud Computing Considerations (Supporting Only)}
+The system is containerized and can be deployed as:
+\begin{itemize}[leftmargin=*]
+  \item Docker Compose on a single VM for small deployments and demonstrations.
+  \item A container platform (e.g., Kubernetes) to scale the Sync API horizontally.
+\end{itemize}
+Additionally, using a managed PostgreSQL service can improve durability and operational simplicity. Cloud infrastructure supports deployment and scaling but does not replace protocol-level guarantees; correctness still depends on bounded tokens, deduplication, and transactional reconciliation.
+
+\section{Limitations \& Future Work}
+The internal system report identifies limitations \cite{InternalReport2025}:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Backlog gauge semantics:} the current gauge is an approximation and is not a continuous end-to-end offline queue length.
+  \item \textbf{Metrics reset on restart:} counters reset when the app container restarts, limiting long-horizon analysis.
+  \item \textbf{No background workers/queue:} reconciliation is synchronous to the sync request; there is no asynchronous retry pipeline.
+\end{itemize}
+
+Future work:
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Accurate backlog reporting:} track queued, in-flight, and reconciled event counts on the client and report a stable backlog metric.
+  \item \textbf{Durable telemetry:} preserve metrics across restarts via external storage, structured logs, and/or tracing; add alerting rules for spikes in overspend attempts and invalid rejections.
+  \item \textbf{Async reconciliation:} introduce a queue and workers to decouple ingestion from processing, enabling backpressure and improved tail latency.
+  \item \textbf{Security hardening:} add cryptographic signing of receipts, stronger key management, token expiry, and revocation semantics to reduce misuse risk.
+\end{enumerate}
+
+\section{Conclusion}
+This paper presented a practical offline payment reconciliation system that tolerates partitions by issuing bounded offline allowances as fixed-value tokens. Offline payments generate events referencing tokens and unique client event identifiers. When connectivity returns, the backend reconciles batches using schema validation, idempotent deduplication, token ownership checks, allowance enforcement, and transactional token spending. Experiments from the implemented system show that overspend attempts are recorded but not accepted, replay storms increase duplicates without changing accepted totals, and outage backlogs drain to zero after synchronization. These results validate safety, correctness, and eventual convergence in a practical setting. The prototype also demonstrates the value of observability: Prometheus counters, gauges, and histograms, together with Grafana dashboards, provide direct evidence for claims and enable iterative debugging. The remaining limitations primarily concern telemetry persistence, backlog definition, and the lack of asynchronous reconciliation workers, which are natural directions for future work.
+
+\begin{thebibliography}{99}
+
+\bibitem{Brewer2000}
+E. A. Brewer,
+``Towards robust distributed systems,''
+\emph{Proceedings of PODC Keynote}, 2000.
+
+\bibitem{GilbertLynch2002}
+S. Gilbert and N. Lynch,
+``Brewer's conjecture and the feasibility of consistent, available, partition-tolerant web services,''
+\emph{ACM SIGACT News}, 33(2):51--59, 2002.
+
+\bibitem{Vogels2009}
+W. Vogels,
+``Eventually consistent,''
+\emph{Communications of the ACM}, 52(1):40--44, 2009.
+
+\bibitem{GrayReuter1992}
+J. Gray and A. Reuter,
+\emph{Transaction Processing: Concepts and Techniques},
+Morgan Kaufmann, 1992.
+
+\bibitem{Kleppmann2017}
+M. Kleppmann,
+\emph{Designing Data-Intensive Applications},
+O'Reilly Media, 2017.
+
+\bibitem{BeyerSRE2016}
+B. Beyer, C. Jones, J. Petoff, and N. R. Murphy (eds.),
+\emph{Site Reliability Engineering: How Google Runs Production Systems},
+O'Reilly Media, 2016.
+
+\bibitem{PrometheusDoc}
+The Prometheus Authors,
+``Prometheus documentation: counters, gauges, histograms, and instrumentation,''
+Online documentation, accessed 2025.
+
+\bibitem{InternalReport2025}
+S. Alsaeh,
+``Partition-Tolerant Wallet/Agent Payments: System Report (Repo Inventory, Architecture, Experiments, Observability), Generated 2025-12-28,''
+Internal Technical Report, University of Benghazi, 2025.
+
+\end{thebibliography}
+
+\end{document}

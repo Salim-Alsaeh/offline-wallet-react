@@ -1,0 +1,71 @@
+services:
+  db:
+    image: postgres:16
+    container_name: offline_wallet_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: offline_wallet
+    ports:
+      - "5433:5432"
+    volumes:
+      - offline_wallet_data:/var/lib/postgresql/data
+    networks:
+      - offline_wallet_net
+
+  app:
+    build: .
+    container_name: offline_wallet_app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/offline_wallet?schema=public
+      AUTH_SECRET: change-me-in-prod
+      NODE_ENV: development
+    ports:
+      - "3001:3000"
+    volumes:
+      - ./:/app
+      - /app/node_modules
+    depends_on:
+      - db
+    networks:
+      offline_wallet_net:
+        aliases:
+          - app
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: offline_wallet_prometheus
+    restart: unless-stopped
+    ports:
+      - "9091:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - app
+    networks:
+      - offline_wallet_net
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: offline_wallet_grafana
+    restart: unless-stopped
+    ports:
+      - "3002:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    networks:
+      - offline_wallet_net
+
+volumes:
+  offline_wallet_data:
+
+networks:
+  offline_wallet_net:

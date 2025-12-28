@@ -1,0 +1,750 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Offline Wallet Report</title>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 32px; color: #0f172a; background: #f8fafc; }
+    h1, h2 { color: #0f172a; }
+    h1 { font-size: 28px; margin-bottom: 8px; }
+    h2 { font-size: 20px; margin-top: 28px; }
+    p, li { line-height: 1.5; }
+    code, pre { font-family: "Courier New", monospace; }
+    pre { background: #0f172a; color: #e2e8f0; padding: 12px; border-radius: 8px; overflow-x: auto; }
+    .card { background: #ffffff; border-radius: 12px; padding: 16px; box-shadow: 0 10px 20px rgba(15, 23, 42, 0.08); margin-bottom: 16px; }
+    .chart-card { height: 360px; }
+    .chart-card canvas { width: 100% !important; height: 300px !important; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    table { width: 100%; border-collapse: collapse; background: #ffffff; border-radius: 12px; overflow: hidden; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #eef2ff; }
+    .muted { color: #475569; }
+    .pill { display: inline-block; background: #e0e7ff; color: #3730a3; padding: 2px 8px; border-radius: 999px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Partition-Tolerant Wallet/Agent Payments Report</h1>
+  <p class="muted">Generated at 2025-12-28T17:16:39.317Z</p>
+
+  <h2>1. Repo Inventory</h2>
+  <pre>+- .env.example
++- .eslintrc.json
++- DEMO.md
++- Dockerfile
++- README.md
++- docker-compose.yml
++- experiments
+�  +- outage.csv
+�  +- replay.csv
+�  +- scenario.csv
++- grafana
+�  +- dashboards
+�  �  +- offline-wallet.json
+�  +- provisioning
+�     +- dashboards
+�     �  +- dashboard.yml
+�     +- datasources
+�        +- datasource.yml
++- next-env.d.ts
++- next.config.mjs
++- package-lock.json
++- package.json
++- postcss.config.js
++- prisma
+�  +- migrations
+�  �  +- 20250101000000_init
+�  �  �  +- migration.sql
+�  �  +- migration_lock.toml
+�  +- schema.prisma
+�  +- seed.js
+�  +- seed.ts
++- prometheus
+�  +- prometheus.yml
++- scripts
+�  +- experiments.js
+�  +- generate-report-pdf.js
+�  +- generate-report.js
+�  +- run-all-experiments.js
++- src
+�  +- app
+�  �  +- admin
+�  �  �  +- admin-dashboard.tsx
+�  �  �  +- page.tsx
+�  �  +- agent
+�  �  �  +- agent-dashboard.tsx
+�  �  �  +- page.tsx
+�  �  +- api
+�  �  �  +- admin
+�  �  �  +- agent
+�  �  �  +- auth
+�  �  �  +- me
+�  �  �  +- merchant
+�  �  �  +- metrics
+�  �  +- globals.css
+�  �  +- layout.tsx
+�  �  +- login
+�  �  �  +- page.tsx
+�  �  +- merchant
+�  �  �  +- merchant-dashboard.tsx
+�  �  �  +- page.tsx
+�  �  +- page.tsx
+�  +- components
+�  �  +- app-header.tsx
+�  �  +- offline-banner.tsx
+�  �  +- ui
+�  �     +- badge.tsx
+�  �     +- button.tsx
+�  �     +- card.tsx
+�  �     +- checkbox.tsx
+�  �     +- input.tsx
+�  �     +- label.tsx
+�  �     +- select.tsx
+�  �     +- switch.tsx
+�  �     +- table.tsx
+�  +- lib
+�     +- auth-server.ts
+�     +- auth.ts
+�     +- metrics.ts
+�     +- prisma.ts
+�     +- utils.ts
++- tailwind.config.ts
++- tests
+�  +- auth.test.ts
++- tsconfig.json
++- vitest.config.ts</pre>
+
+  <h2>2. Identified Tech Stack (with evidence)</h2>
+  <div class="card">
+    <ul>
+      <li><span class="pill">Frontend</span> Next.js App Router (React)</li>
+      <li><span class="pill">Backend</span> Next.js API routes (Node.js)</li>
+      <li><span class="pill">DB</span> PostgreSQL via Prisma</li>
+      <li><span class="pill">Observability</span> Prometheus + Grafana</li>
+    </ul>
+  </div>
+  <pre>{
+  &quot;name&quot;: &quot;offline-wallet-react&quot;,
+  &quot;version&quot;: &quot;0.1.0&quot;,
+  &quot;private&quot;: true,
+  &quot;scripts&quot;: {
+    &quot;dev&quot;: &quot;next dev&quot;,
+    &quot;build&quot;: &quot;next build&quot;,
+    &quot;start&quot;: &quot;next start&quot;,
+    &quot;lint&quot;: &quot;next lint&quot;,
+    &quot;test&quot;: &quot;vitest run&quot;,
+    &quot;prisma:generate&quot;: &quot;prisma generate&quot;,
+    &quot;prisma:migrate&quot;: &quot;prisma migrate dev&quot;,
+    &quot;prisma:seed&quot;: &quot;prisma db seed&quot;,
+    &quot;experiment&quot;: &quot;node scripts/experiments.js&quot;,
+    &quot;experiment:all&quot;: &quot;node scripts/run-all-experiments.js&quot;,
+    &quot;report&quot;: &quot;node scripts/generate-report.js&quot;,
+    &quot;report:pdf&quot;: &quot;node scripts/generate-report-pdf.js&quot;
+  },
+  &quot;dependencies&quot;: {
+    &quot;@hookform/resolvers&quot;: &quot;^3.9.1&quot;,
+    &quot;@prisma/client&quot;: &quot;^5.20.0&quot;,
+    &quot;@radix-ui/react-checkbox&quot;: &quot;^1.1.1&quot;,
+    &quot;@radix-ui/react-select&quot;: &quot;^2.1.2&quot;,
+    &quot;@radix-ui/react-switch&quot;: &quot;^1.1.0&quot;,
+    &quot;@radix-ui/react-slot&quot;: &quot;^1.1.0&quot;,
+    &quot;bcryptjs&quot;: &quot;^2.4.3&quot;,
+    &quot;class-variance-authority&quot;: &quot;^0.7.0&quot;,
+    &quot;clsx&quot;: &quot;^2.1.1&quot;,
+    &quot;jose&quot;: &quot;^5.9.6&quot;,
+    &quot;lucide-react&quot;: &quot;^0.469.0&quot;,
+    &quot;next&quot;: &quot;14.2.12&quot;,
+    &quot;prom-client&quot;: &quot;^15.1.3&quot;,
+    &quot;puppeteer-core&quot;: &quot;^23.11.1&quot;,
+    &quot;react&quot;: &quot;^18.3.1&quot;,
+    &quot;react-dom&quot;: &quot;^18.3.1&quot;,
+    &quot;react-hook-form&quot;: &quot;^7.53.0&quot;,
+    &quot;sonner&quot;: &quot;^1.5.0&quot;,
+    &quot;tailwind-merge&quot;: &quot;^2.5.4&quot;,
+    &quot;tailwindcss-animate&quot;: &quot;^1.0.7&quot;,
+    &quot;zod&quot;: &quot;^3.23.8&quot;</pre>
+
+  <h2>3. System Architecture & Data Flow (and why it is distributed)</h2>
+  <div class="card">
+    <p><strong>Components:</strong> Admin UI, Agent UI (offline queue), Merchant UI, Sync API, Postgres.</p>
+    <p><strong>Flow:</strong> Allowance issuance -> offline receipt creation -> sync upload -> validate/dedup -> token spend -> ledger entry -> merchant settlement.</p>
+    <p><strong>Distributed system rationale:</strong> multiple roles/clients, offline partitions, retry/duplicate delivery, eventual convergence, crash/restart safety.</p>
+  </div>
+
+  <h2>4. Data Model (DB/Storage)</h2>
+  <pre>generator client {
+  provider = &quot;prisma-client-js&quot;
+}
+
+datasource db {
+  provider = &quot;postgresql&quot;
+  url      = env(&quot;DATABASE_URL&quot;)
+}
+
+enum UserRole {
+  admin
+  agent
+  merchant
+}
+
+enum TokenStatus {
+  available
+  spent
+  void
+}
+
+enum PaymentStatus {
+  accepted
+  rejected
+  duplicate
+}
+
+model User {
+  id           String             @id @default(cuid())
+  email        String             @unique
+  passwordHash String
+  role         UserRole
+  name         String?
+  createdAt    DateTime           @default(now())
+
+  allowances   OfflineAllowance[] @relation(&quot;AgentAllowances&quot;)
+  tokens       OfflineToken[]     @relation(&quot;AgentTokens&quot;)
+  agentEvents  PaymentEvent[]     @relation(&quot;AgentEvents&quot;)
+  merchEvents  PaymentEvent[]     @relation(&quot;MerchantEvents&quot;)
+}
+
+model OfflineAllowance {
+  id              String         @id @default(cuid())
+  agentId         String
+  totalAmount     Int
+  tokenSize       Int
+  remainingAmount Int
+  status          String         @default(&quot;active&quot;)
+  createdAt       DateTime       @default(now())
+
+  agent           User           @relation(&quot;AgentAllowances&quot;, fields: [agentId], references: [id])
+  tokens          OfflineToken[]
+}
+
+model OfflineToken {
+  id          String         @id @default(cuid())
+  token       String         @unique @db.Uuid
+  amount      Int
+  status      TokenStatus    @default(available)
+  allowanceId String
+  agentId     String
+  spentAt     DateTime?
+  createdAt   DateTime       @default(now())
+
+  allowance   OfflineAllowance @relation(fields: [allowanceId], references: [id])
+  agent       User            @relation(&quot;AgentTokens&quot;, fields: [agentId], references: [id])
+  events      PaymentEvent[]  @relation(&quot;TokenEvents&quot;)
+}
+
+model PaymentEvent {
+  id            String        @id @default(cuid())
+  clientEventId String        @unique @db.Uuid
+  token         String        @db.Uuid
+  tokenId       String?
+  agentId       String
+  merchantId    String
+  amount        Int
+  occurredAt    DateTime
+  receivedAt    DateTime      @default(now())
+  status        PaymentStatus
+  reason        String?
+  rawPayload    Json          @db.JsonB
+
+  tokenRef      OfflineToken? @relation(&quot;TokenEvents&quot;, fields: [tokenId], references: [id])
+  agent         User          @relation(&quot;AgentEvents&quot;, fields: [agentId], references: [id])
+  merchant      User          @relation(&quot;MerchantEvents&quot;, fields: [merchantId], references: [id])
+}
+</pre>
+
+  <h2>5. API Surface (Routes + examples)</h2>
+  <div class="card">
+    <ul>
+      <li>/api/admin/allowances</li><li>/api/agent/merchants</li><li>/api/agent/offline/sync</li><li>/api/agent/tokens</li><li>/api/auth/login</li><li>/api/auth/logout</li><li>/api/me</li><li>/api/merchant/events</li><li>/api/metrics</li>
+    </ul>
+  </div>
+  <pre>import { NextResponse } from &quot;next/server&quot;
+import { z } from &quot;zod&quot;
+
+import { Prisma } from &quot;@prisma/client&quot;
+
+import { prisma } from &quot;@/lib/prisma&quot;
+import { counters, gauges, histograms } from &quot;@/lib/metrics&quot;
+import { requireRole } from &quot;@/lib/auth-server&quot;
+
+const eventSchema = z.object({
+  client_event_id: z.string().uuid(),
+  token: z.string().uuid(),
+  merchant_id: z.string().min(1),
+  amount: z.number().int().positive(),
+  occurred_at: z.string().datetime()
+})
+
+const payloadSchema = z.object({
+  events: z.array(eventSchema).min(1),
+  backlog_size: z.number().int().nonnegative().optional()
+})
+
+type EventInput = z.infer&lt;typeof eventSchema&gt;
+
+export async function POST(req: Request) {
+  const user = await requireRole([&quot;agent&quot;])
+  if (!user) {
+    return NextResponse.json({ error: &quot;Unauthorized&quot; }, { status: 401 })
+  }
+
+  const body = await req.json().catch(() =&gt; null)
+  const parsed = payloadSchema.safeParse(body)
+  if (!parsed.success) {
+    return NextResponse.json({ error: &quot;Invalid payload&quot; }, { status: 400 })
+  }
+
+  const start = process.hrtime.bigint()
+  counters.receipts_submitted_total.inc(parsed.data.events.length)
+  histograms.sync_batch_size.observe(parsed.data.events.length)
+
+  const results = [] as Array&lt;{
+    client_event_id: string
+    status: &quot;accepted&quot; | &quot;rejected&quot; | &quot;duplicate&quot;
+    reason?: string
+  }&gt;
+
+  for (const event of parsed.data.events) {
+    const result = await reconcileEvent(event, user.id)
+    results.push(result)
+  }
+
+  const durationSeconds = Number(process.hrtime.bigint() - start) / 1_000_000_000
+  histograms.reconciliation_duration_seconds.observe(durationSeconds)
+
+  const duplicates = results.filter((r) =&gt; r.status === &quot;duplicate&quot;).length
+  const accepted = results.filter((r) =&gt; r.status === &quot;accepted&quot;).length
+  const rejected = results.filter((r) =&gt; r.status === &quot;rejected&quot;).length
+  const overspendReasons = new Set([&quot;token_unavailable&quot;, &quot;allowance_insufficient&quot;])
+  const overspendAttempts = results.filter(
+    (r) =&gt; r.status === &quot;rejected&quot; &amp;&amp; r.reason &amp;&amp; overspendReasons.has(r.reason)
+  ).length
+
+  if (accepted) counters.receipts_accepted_total.inc(accepted)
+  if (duplicates) counters.receipts_rejected_duplicates_total.inc(duplicates)
+  if (rejected) counters.receipts_rejected_invalid_total.inc(rejected)
+  if (overspendAttempts) counters.overspend_attempts_total.inc(overspendAttempts)
+
+  if (typeof parsed.data.backlog_size === &quot;number&quot;) {
+    const backlogAfter = rejected
+    gauges.reconciliation_backlog.set(backlogAfter)
+  }
+
+  return NextResponse.json({ results })
+}
+
+async function reconcileEvent(event: EventInput, agentId: string) {
+  return prisma.$transaction(async (tx) =&gt; {
+    const existing = await tx.paymentEvent.findUnique({
+      where: { clientEventId: event.client_event_id }
+    })
+
+    if (existing) {
+      return {
+        client_event_id: event.client_event_id,
+        status: &quot;duplicate&quot; as const,
+        reason: &quot;duplicate&quot;
+      }
+    }
+
+    const merchant = await tx.user.findUnique({
+      where: { id: event.merchant_id }
+    })
+
+    if (!merchant || merchant.role !== &quot;merchant&quot;) {
+      return {
+        client_event_id: event.client_event_id,
+        status: &quot;rejected&quot; as const,
+        reason: &quot;invalid_merchant&quot;
+      }
+    }
+
+    const tokenRecord = await tx.offlineToken.findUnique({
+      where: { token: event.token }
+    })
+
+    if (!tokenRecord) {
+      await createRejectedEvent(tx, event, agentId, &quot;token_not_found&quot;)
+      return {
+        client_event_id: event.client_event_id,
+        status: &quot;rejected&quot; as const,
+        reason: &quot;token_not_found&quot;
+      }
+    }
+
+    if (tokenRecord.agentId !== agentId) {
+      await createRejectedEvent(tx, event, agentId, &quot;token_wrong_agent&quot;, tokenRecord.id)
+      return {
+        client_event_id: event.client_event_id,
+        status: &quot;rejected&quot; as const,
+        reason: &quot;token_wrong_agent&quot;
+      }
+    }
+
+    if (tokenRecord.amount !== event.amount) {
+      await createRejectedEvent(tx, event, agentId, &quot;amount_mismatch&quot;, tokenRecord.id)
+      return {
+        client_event_id: event.client_event_id,
+        status: &quot;rejected&quot; as const,
+        reason: &quot;amount_mismatch&quot;
+      }
+    }
+
+    if (tokenRecord.status !== &quot;available&quot;) {
+      await createRejectedEvent(tx, event, agentId, &quot;token_unavailable&quot;, tokenRecord.id)
+      return {
+        client_event_id: event.client_event_id,
+        status: &quot;rejected&quot; as const,
+        reason: &quot;token_unavailable&quot;
+      }
+    }
+
+    const allowance = await tx.offlineAllowance.findUnique({
+      where: { id: tokenRecord.allowanceId }
+    })
+
+    if (!allowance || allowance.status !== &quot;active&quot;) {
+      await createRejectedEvent(tx, event, agentId, &quot;allowance_inactive&quot;, tokenRecord.id)
+      return {
+        client_event_id: event.client_event_id,
+        status: &quot;rejected&quot; as const,
+        reason: &quot;allowance_inactive&quot;
+      }
+    }
+
+    if (allowance.remainingAmount &lt; tokenRecord.amount) {
+      await createRejectedEvent(
+        tx,
+        event,
+        agentId,
+        &quot;allowance_insufficient&quot;,</pre>
+
+  <h2>6. Runbook (How to run)</h2>
+  <pre>docker compose up --build -d
+
+docker compose exec app npx prisma migrate dev --name init
+
+docker compose exec app npm run prisma:seed</pre>
+  <p>URLs: app http://localhost:3001/login, Prometheus http://localhost:9091, Grafana http://localhost:3002</p>
+
+  <h2>7. Sanity Check (expected outputs)</h2>
+  <ul>
+    <li>Mint allowance in admin dashboard.</li>
+    <li>Queue and sync one agent payment.</li>
+    <li>Verify merchant totals update.</li>
+  </ul>
+
+  <h2>8. Experiments (A/B/C) and Results</h2>
+  <div class="grid">
+    <div class="card">
+      <h3>Scenario Summary</h3>
+      <table>
+        <tr><th>Batches</th><td>18</td></tr>
+        <tr><th>Accepted</th><td>188</td></tr>
+        <tr><th>Duplicates</th><td>78</td></tr>
+        <tr><th>Rejected Invalid</th><td>184</td></tr>
+        <tr><th>Overspend Attempts</th><td>148</td></tr>
+        <tr><th>Duration avg (s)</th><td>0.776</td></tr>
+        <tr><th>Duration p95 (s)</th><td>1.579</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Outage (last)</h3>
+      <table>
+        <tr><th>Batch size</th><td>20</td></tr>
+        <tr><th>Backlog before</th><td>20</td></tr>
+        <tr><th>Backlog after</th><td>0</td></tr>
+        <tr><th>Accepted</th><td>20</td></tr>
+        <tr><th>Duration (s)</th><td>0.659</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h3>Replay Storm (last)</h3>
+      <table>
+        <tr><th>Replays</th><td>5</td></tr>
+        <tr><th>Submitted</th><td>25</td></tr>
+        <tr><th>Accepted delta</th><td>0</td></tr>
+        <tr><th>Duplicates delta</th><td>25</td></tr>
+        <tr><th>Duration (s)</th><td>1.931</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <h3>Charts</h3>
+  <div class="grid">
+    <div class="card chart-card"><canvas id="scenarioCounts"></canvas></div>
+    <div class="card chart-card"><canvas id="scenarioDuration"></canvas></div>
+    <div class="card chart-card"><canvas id="scenarioBatch"></canvas></div>
+    <div class="card chart-card"><canvas id="outageBacklog"></canvas></div>
+    <div class="card chart-card"><canvas id="replayBars"></canvas></div>
+  </div>
+
+  <h2>9. Observability (what exists + how to use it)</h2>
+  <pre>import {
+  Counter,
+  Gauge,
+  Histogram,
+  Registry,
+  collectDefaultMetrics
+} from &quot;prom-client&quot;
+
+const globalForMetrics = globalThis as unknown as {
+  metricsRegistry?: Registry
+  counters?: Record&lt;string, Counter&lt;string&gt;&gt;
+  gauges?: Record&lt;string, Gauge&lt;string&gt;&gt;
+  histograms?: Record&lt;string, Histogram&lt;string&gt;&gt;
+}
+
+const registry = globalForMetrics.metricsRegistry ?? new Registry()
+if (!globalForMetrics.metricsRegistry) {
+  collectDefaultMetrics({ register: registry })
+}
+
+globalForMetrics.metricsRegistry = registry
+
+const counters = globalForMetrics.counters ?? {
+  overspend_attempts_total: new Counter({
+    name: &quot;overspend_attempts_total&quot;,
+    help: &quot;Attempts that would overspend or double-spend tokens&quot;
+  }),
+  receipts_submitted_total: new Counter({
+    name: &quot;receipts_submitted_total&quot;,
+    help: &quot;Total receipts submitted via sync&quot;
+  }),
+  receipts_accepted_total: new Counter({
+    name: &quot;receipts_accepted_total&quot;,
+    help: &quot;Total receipts accepted&quot;
+  }),
+  receipts_rejected_duplicates_total: new Counter({
+    name: &quot;receipts_rejected_duplicates_total&quot;,
+    help: &quot;Total receipts rejected as duplicates&quot;
+  }),
+  receipts_rejected_invalid_total: new Counter({
+    name: &quot;receipts_rejected_invalid_total&quot;,
+    help: &quot;Total receipts rejected due to invalid semantics&quot;
+  })
+}
+
+const gauges = globalForMetrics.gauges ?? {
+  reconciliation_backlog: new Gauge({
+    name: &quot;reconciliation_backlog&quot;,
+    help: &quot;Client-side unsynced backlog size&quot;
+  })
+}
+
+const histograms = globalForMetrics.histograms ?? {
+  reconciliation_duration_seconds: new Histogram({
+    name: &quot;reconciliation_duration_seconds&quot;,
+    help: &quot;End-to-end reconciliation duration per sync request&quot;,
+    buckets: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5]
+  }),
+  sync_batch_size: new Histogram({
+    name: &quot;sync_batch_size&quot;,
+    help: &quot;Batch size per sync request&quot;,
+    buckets: [1, 2, 5, 10, 25, 50, 100, 250]
+  })
+}
+
+if (!globalForMetrics.counters) {
+  Object.values(counters).forEach((metric) =&gt; registry.registerMetric(metric))
+  Object.values(gauges).forEach((metric) =&gt; registry.registerMetric(metric))
+  Object.values(histograms).forEach((metric) =&gt; registry.registerMetric(metric))
+}
+
+globalForMetrics.counters = counters
+globalForMetrics.gauges = gauges
+globalForMetrics.histograms = histograms
+
+export { registry, counters, gauges, histograms }
+</pre>
+  <pre>services:
+  db:
+    image: postgres:16
+    container_name: offline_wallet_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: offline_wallet
+    ports:
+      - &quot;5433:5432&quot;
+    volumes:
+      - offline_wallet_data:/var/lib/postgresql/data
+    networks:
+      - offline_wallet_net
+
+  app:
+    build: .
+    container_name: offline_wallet_app
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/offline_wallet?schema=public
+      AUTH_SECRET: change-me-in-prod
+      NODE_ENV: development
+    ports:
+      - &quot;3001:3000&quot;
+    volumes:
+      - ./:/app
+      - /app/node_modules
+    depends_on:
+      - db
+    networks:
+      offline_wallet_net:
+        aliases:
+          - app
+
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: offline_wallet_prometheus
+    restart: unless-stopped
+    ports:
+      - &quot;9091:9090&quot;
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    depends_on:
+      - app
+    networks:
+      - offline_wallet_net
+
+  grafana:
+    image: grafana/grafana:latest
+    container_name: offline_wallet_grafana
+    restart: unless-stopped
+    ports:
+      - &quot;3002:3000&quot;
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    depends_on:
+      - prometheus
+    networks:
+      - offline_wallet_net
+
+volumes:
+  offline_wallet_data:
+
+networks:
+  offline_wallet_net:
+</pre>
+
+  <h2>10. Findings & Validation of Claims (C1/C2/C3)</h2>
+  <ul>
+    <li>C1 Safety: overspend attempts recorded but accepted totals remain consistent.</li>
+    <li>C2 Idempotency: replay storm accepted delta stays at 0 while duplicates rise.</li>
+    <li>C3 Convergence: backlog drains after outage sync.</li>
+  </ul>
+
+  <h2>11. Limitations & Future Work</h2>
+  <ul>
+    <li>Backlog gauge reflects rejected receipts after batch, not continuous offline backlog.</li>
+    <li>Metrics reset on app container restart.</li>
+    <li>No background workers or message queue for retries.</li>
+  </ul>
+
+  <h2>12. 2-Minute Demo Script</h2>
+  <ol>
+    <li>Start docker compose, run migrate + seed.</li>
+    <li>Admin: mint allowance, Agent: queue + sync, Merchant: verify events.</li>
+    <li>Run scenario + outage + replay via npm experiment scripts.</li>
+    <li>Show Prometheus targets and Grafana dashboard.</li>
+  </ol>
+
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    const scenario = [{"time_iso":"2025-12-28T16:49:53.973Z","batch_index":1,"batch_size":25,"accepted":23,"duplicates":0,"rejected_invalid":2,"overspend_attempts":0,"duration_seconds":1.579},{"time_iso":"2025-12-28T16:50:02.366Z","batch_index":7,"batch_size":25,"accepted":4,"duplicates":6,"rejected_invalid":15,"overspend_attempts":13,"duration_seconds":0.669},{"time_iso":"2025-12-28T16:50:18.135Z","batch_index":8,"batch_size":25,"accepted":17,"duplicates":4,"rejected_invalid":4,"overspend_attempts":2,"duration_seconds":0.761},{"time_iso":"2025-12-28T16:50:19.694Z","batch_index":2,"batch_size":25,"accepted":2,"duplicates":6,"rejected_invalid":17,"overspend_attempts":15,"duration_seconds":0.7},{"time_iso":"2025-12-28T16:50:42.484Z","batch_index":3,"batch_size":25,"accepted":15,"duplicates":2,"rejected_invalid":8,"overspend_attempts":6,"duration_seconds":0.761},{"time_iso":"2025-12-28T16:50:47.831Z","batch_index":9,"batch_size":25,"accepted":2,"duplicates":6,"rejected_invalid":17,"overspend_attempts":15,"duration_seconds":0.672},{"time_iso":"2025-12-28T16:50:55.235Z","batch_index":4,"batch_size":25,"accepted":15,"duplicates":6,"rejected_invalid":4,"overspend_attempts":2,"duration_seconds":0.741},{"time_iso":"2025-12-28T16:51:12.914Z","batch_index":5,"batch_size":25,"accepted":15,"duplicates":6,"rejected_invalid":4,"overspend_attempts":2,"duration_seconds":0.656},{"time_iso":"2025-12-28T16:51:18.512Z","batch_index":10,"batch_size":25,"accepted":2,"duplicates":2,"rejected_invalid":21,"overspend_attempts":19,"duration_seconds":0.654},{"time_iso":"2025-12-28T16:51:31.697Z","batch_index":6,"batch_size":25,"accepted":15,"duplicates":6,"rejected_invalid":4,"overspend_attempts":2,"duration_seconds":0.771},{"time_iso":"2025-12-28T16:51:40.206Z","batch_index":11,"batch_size":25,"accepted":2,"duplicates":2,"rejected_invalid":21,"overspend_attempts":19,"duration_seconds":0.672},{"time_iso":"2025-12-28T16:51:45.515Z","batch_index":7,"batch_size":25,"accepted":15,"duplicates":6,"rejected_invalid":4,"overspend_attempts":2,"duration_seconds":0.801},{"time_iso":"2025-12-28T16:51:56.153Z","batch_index":8,"batch_size":25,"accepted":15,"duplicates":6,"rejected_invalid":4,"overspend_attempts":2,"duration_seconds":0.624},{"time_iso":"2025-12-28T16:51:57.750Z","batch_index":12,"batch_size":25,"accepted":2,"duplicates":2,"rejected_invalid":21,"overspend_attempts":19,"duration_seconds":0.516},{"time_iso":"2025-12-28T16:52:23.062Z","batch_index":9,"batch_size":25,"accepted":0,"duplicates":6,"rejected_invalid":19,"overspend_attempts":17,"duration_seconds":0.876},{"time_iso":"2025-12-28T16:52:35.013Z","batch_index":10,"batch_size":25,"accepted":14,"duplicates":0,"rejected_invalid":11,"overspend_attempts":9,"duration_seconds":0.938},{"time_iso":"2025-12-28T16:53:03.846Z","batch_index":11,"batch_size":25,"accepted":15,"duplicates":6,"rejected_invalid":4,"overspend_attempts":2,"duration_seconds":0.808},{"time_iso":"2025-12-28T16:53:28.646Z","batch_index":12,"batch_size":25,"accepted":15,"duplicates":6,"rejected_invalid":4,"overspend_attempts":2,"duration_seconds":0.776}]
+    const labels = scenario.map(row => row.time_iso.slice(11, 19))
+
+    new Chart(document.getElementById("scenarioCounts"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          { label: "accepted", data: scenario.map(r => r.accepted), borderColor: "#22c55e", tension: 0.3 },
+          { label: "duplicates", data: scenario.map(r => r.duplicates), borderColor: "#6366f1", tension: 0.3 },
+          { label: "rejected_invalid", data: scenario.map(r => r.rejected_invalid), borderColor: "#f97316", tension: 0.3 },
+          { label: "overspend_attempts", data: scenario.map(r => r.overspend_attempts), borderColor: "#ef4444", tension: 0.3 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { title: { display: true, text: "Scenario Counts per Batch" } }
+      }
+    })
+
+    new Chart(document.getElementById("scenarioDuration"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          { label: "duration (s)", data: scenario.map(r => r.duration_seconds), borderColor: "#0ea5e9", tension: 0.3 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { title: { display: true, text: "Scenario Duration" } }
+      }
+    })
+
+    new Chart(document.getElementById("scenarioBatch"), {
+      type: "line",
+      data: {
+        labels,
+        datasets: [
+          { label: "batch_size", data: scenario.map(r => r.batch_size), borderColor: "#8b5cf6", tension: 0.3 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { title: { display: true, text: "Scenario Batch Size" } }
+      }
+    })
+
+    const outage = {"time_iso":"2025-12-28T16:53:32.423Z","batch_size":20,"backlog_before":20,"backlog_after":0,"accepted":20,"duplicates":0,"rejected_invalid":0,"duration_seconds":0.659}
+    new Chart(document.getElementById("outageBacklog"), {
+      type: "bar",
+      data: {
+        labels: ["backlog_before", "backlog_after"],
+        datasets: [
+          { label: "Outage backlog", data: [outage.backlog_before || 0, outage.backlog_after || 0], backgroundColor: ["#f59e0b", "#22c55e"] }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { title: { display: true, text: "Outage Backlog" } }
+      }
+    })
+
+    const replay = {"time_iso":"2025-12-28T16:54:52.110Z","replays":5,"submitted_total":25,"accepted_total_delta":0,"duplicates_total_delta":25,"duration_seconds":1.931}
+    new Chart(document.getElementById("replayBars"), {
+      type: "bar",
+      data: {
+        labels: ["accepted_delta", "duplicates_delta"],
+        datasets: [
+          { label: "Replay storm", data: [replay.accepted_total_delta || 0, replay.duplicates_total_delta || 0], backgroundColor: ["#22c55e", "#6366f1"] }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { title: { display: true, text: "Replay Storm Result" } }
+      }
+    })
+  </script>
+</body>
+</html>

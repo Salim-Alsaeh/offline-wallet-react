@@ -1,0 +1,87 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  admin
+  agent
+  merchant
+}
+
+enum TokenStatus {
+  available
+  spent
+  void
+}
+
+enum PaymentStatus {
+  accepted
+  rejected
+  duplicate
+}
+
+model User {
+  id           String             @id @default(cuid())
+  email        String             @unique
+  passwordHash String
+  role         UserRole
+  name         String?
+  createdAt    DateTime           @default(now())
+
+  allowances   OfflineAllowance[] @relation("AgentAllowances")
+  tokens       OfflineToken[]     @relation("AgentTokens")
+  agentEvents  PaymentEvent[]     @relation("AgentEvents")
+  merchEvents  PaymentEvent[]     @relation("MerchantEvents")
+}
+
+model OfflineAllowance {
+  id              String         @id @default(cuid())
+  agentId         String
+  totalAmount     Int
+  tokenSize       Int
+  remainingAmount Int
+  status          String         @default("active")
+  createdAt       DateTime       @default(now())
+
+  agent           User           @relation("AgentAllowances", fields: [agentId], references: [id])
+  tokens          OfflineToken[]
+}
+
+model OfflineToken {
+  id          String         @id @default(cuid())
+  token       String         @unique @db.Uuid
+  amount      Int
+  status      TokenStatus    @default(available)
+  allowanceId String
+  agentId     String
+  spentAt     DateTime?
+  createdAt   DateTime       @default(now())
+
+  allowance   OfflineAllowance @relation(fields: [allowanceId], references: [id])
+  agent       User            @relation("AgentTokens", fields: [agentId], references: [id])
+  events      PaymentEvent[]  @relation("TokenEvents")
+}
+
+model PaymentEvent {
+  id            String        @id @default(cuid())
+  clientEventId String        @unique @db.Uuid
+  token         String        @db.Uuid
+  tokenId       String?
+  agentId       String
+  merchantId    String
+  amount        Int
+  occurredAt    DateTime
+  receivedAt    DateTime      @default(now())
+  status        PaymentStatus
+  reason        String?
+  rawPayload    Json          @db.JsonB
+
+  tokenRef      OfflineToken? @relation("TokenEvents", fields: [tokenId], references: [id])
+  agent         User          @relation("AgentEvents", fields: [agentId], references: [id])
+  merchant      User          @relation("MerchantEvents", fields: [merchantId], references: [id])
+}

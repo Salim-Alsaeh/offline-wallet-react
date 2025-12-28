@@ -1,0 +1,71 @@
+{
+  "uid": "offline-wallet",
+  "title": "Offline Wallet Observability",
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "refresh": "5s",
+  "panels": [
+    {
+      "type": "timeseries",
+      "title": "Receipts & Overspend Rates",
+      "gridPos": { "x": 0, "y": 0, "w": 24, "h": 8 },
+      "targets": [
+        { "expr": "rate(receipts_submitted_total[1m])", "legendFormat": "submitted" },
+        { "expr": "rate(receipts_accepted_total[1m])", "legendFormat": "accepted" },
+        { "expr": "rate(receipts_rejected_duplicates_total[1m])", "legendFormat": "dup" },
+        { "expr": "rate(receipts_rejected_invalid_total[1m])", "legendFormat": "invalid" },
+        { "expr": "rate(overspend_attempts_total[1m])", "legendFormat": "overspend" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Reconciliation Backlog",
+      "gridPos": { "x": 0, "y": 8, "w": 12, "h": 6 },
+      "targets": [
+        { "expr": "reconciliation_backlog", "legendFormat": "backlog" }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Sync Batch Size p50/p95",
+      "gridPos": { "x": 12, "y": 8, "w": 12, "h": 6 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, sum(rate(sync_batch_size_bucket[5m])) by (le))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(sync_batch_size_bucket[5m])) by (le))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Reconciliation Duration p50/p95",
+      "gridPos": { "x": 0, "y": 14, "w": 24, "h": 8 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.5, sum(rate(reconciliation_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p50"
+        },
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(reconciliation_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Sync Batch Size Avg",
+      "gridPos": { "x": 0, "y": 22, "w": 24, "h": 6 },
+      "targets": [
+        {
+          "expr": "rate(sync_batch_size_sum[5m]) / rate(sync_batch_size_count[5m])",
+          "legendFormat": "avg batch size"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "generated_at": "2025-12-28T17:16:39.317Z",
+  "scenario_summary": {
+    "batches": 18,
+    "accepted_total": 188,
+    "duplicates_total": 78,
+    "rejected_invalid_total": 184,
+    "overspend_attempts_total": 148,
+    "duration_min_s": 0.516,
+    "duration_avg_s": 0.776388888888889,
+    "duration_p95_s": 1.579,
+    "duration_max_s": 1.579
+  },
+  "outage_last": {
+    "time_iso": "2025-12-28T16:53:32.423Z",
+    "batch_size": 20,
+    "backlog_before": 20,
+    "backlog_after": 0,
+    "accepted": 20,
+    "duplicates": 0,
+    "rejected_invalid": 0,
+    "duration_seconds": 0.659
+  },
+  "replay_last": {
+    "time_iso": "2025-12-28T16:54:52.110Z",
+    "replays": 5,
+    "submitted_total": 25,
+    "accepted_total_delta": 0,
+    "duplicates_total_delta": 25,
+    "duration_seconds": 1.931
+  }
+}
